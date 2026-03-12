@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>德扑 GTO 翻牌前助手</title>
+    <title>德扑 GTO 决策助手 (包含训练营)</title>
     <!-- 引入 Tailwind CSS 进行现代样式设计 -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- 引入 FontAwesome 图标库 -->
@@ -20,35 +20,53 @@
         /* 隐藏滚动条但保留滚动功能 */
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .tab-active { border-bottom: 2px solid #ef4444; color: #ef4444; }
+        .tab-inactive { color: #94a3b8; border-bottom: 2px solid transparent; }
     </style>
 </head>
 <body class="bg-[#0f172a] text-slate-200 font-sans p-4 md:p-8 min-h-screen">
 
     <div class="max-w-6xl mx-auto space-y-6">
         <!-- 头部 -->
-        <header class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-700 pb-4">
+        <header class="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-700 pb-2">
             <div>
                 <h1 class="text-2xl md:text-3xl font-bold text-white flex items-center gap-2">
-                    <i class="fa-solid fa-shield-halved text-red-500 text-3xl"></i>
-                    德扑 GTO 翻牌前助手
+                    <i class="fa-solid fa-layer-group text-red-500 text-3xl"></i>
+                    德扑 GTO 决策助手
                 </h1>
                 <p class="text-sm text-slate-400 mt-1">
-                    基于现代博弈论最优 (Game Theory Optimal) 的起手牌矩阵系统
+                    起手牌矩阵 · 翻牌后启发 · 实战训练营
                 </p>
             </div>
             
-            <div class="flex bg-slate-800 p-1 rounded-lg" id="table-size-container">
-                <!-- 动态生成 6-Max / 9-Max 按钮 -->
+            <!-- 模式切换 Tabs -->
+            <div class="flex space-x-4 md:space-x-6 text-sm md:text-lg font-bold">
+                <button onclick="switchTab('preflop')" id="tab-preflop" class="pb-2 px-1 tab-active transition-colors">
+                    <i class="fa-solid fa-table-cells"></i> 翻牌前
+                </button>
+                <button onclick="switchTab('postflop')" id="tab-postflop" class="pb-2 px-1 tab-inactive transition-colors hover:text-white">
+                    <i class="fa-solid fa-clone"></i> 翻牌后
+                </button>
+                <button onclick="switchTab('training')" id="tab-training" class="pb-2 px-1 tab-inactive transition-colors hover:text-white">
+                    <i class="fa-solid fa-dumbbell"></i> 训练营
+                </button>
             </div>
         </header>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- ==================== 翻牌前视图 ==================== -->
+        <div id="view-preflop" class="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-in fade-in duration-300">
             <!-- 左侧内容 -->
             <div class="lg:col-span-8 space-y-6">
                 <!-- 控制面板 -->
                 <div class="bg-slate-800/50 border border-slate-700 rounded-xl p-5 space-y-4">
+                    <div class="flex justify-between items-center mb-2">
+                        <label class="block text-sm font-semibold text-slate-300">1. 选择桌子人数</label>
+                        <div class="flex bg-slate-800 p-1 rounded-lg" id="table-size-container"></div>
+                    </div>
+
                     <div>
-                        <label class="block text-sm font-semibold text-slate-300 mb-2">1. 选择当前局势 (Action Before You)</label>
+                        <label class="block text-sm font-semibold text-slate-300 mb-2">2. 选择当前局势 (Action Before You)</label>
                         <div class="flex gap-2" id="scenario-container">
                             <button onclick="setActionScenario('RFI')" id="btn-scenario-RFI" class="flex-1 py-2 px-3 rounded-lg text-sm border bg-blue-600/20 border-blue-500 text-blue-400">没人入池 (RFI)</button>
                             <button onclick="setActionScenario('FacingRaise')" id="btn-scenario-FacingRaise" class="flex-1 py-2 px-3 rounded-lg text-sm border bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700">面对加注 (Facing Raise)</button>
@@ -56,10 +74,8 @@
                     </div>
 
                     <div>
-                        <label class="block text-sm font-semibold text-slate-300 mb-2">2. 选择你的位置 (Position)</label>
-                        <div class="flex flex-wrap gap-2" id="position-container">
-                            <!-- 动态生成位置按钮 -->
-                        </div>
+                        <label class="block text-sm font-semibold text-slate-300 mb-2">3. 选择你的位置 (Position)</label>
+                        <div class="flex flex-wrap gap-2" id="position-container"></div>
                         <p class="text-xs text-slate-400 mt-2 flex items-center gap-1">
                             <i class="fa-solid fa-circle-info"></i>
                             <span id="position-info-text"></span>
@@ -76,56 +92,132 @@
                             <div class="flex items-center gap-1"><span class="w-3 h-3 bg-slate-700 rounded-sm inline-block border border-slate-600"></span> 弃牌</div>
                         </div>
                     </div>
-                    <div id="hand-grid" class="grid-13 aspect-square select-none max-w-full">
-                        <!-- 动态生成 169 种起手牌 -->
-                    </div>
+                    <div id="hand-grid" class="grid-13 aspect-square select-none max-w-full"></div>
                 </div>
             </div>
 
             <!-- 右侧建议面板 -->
             <div class="lg:col-span-4">
-                <div class="bg-slate-800 border border-slate-700 rounded-xl p-6 sticky top-8">
-                    <h3 class="text-xl font-bold text-white border-b border-slate-700 pb-3 mb-4 flex items-center gap-2">
-                        <i class="fa-solid fa-circle-check text-green-400"></i>
-                        GTO 决策建议
-                    </h3>
-                    
-                    <div id="advice-panel">
-                        <!-- 动态显示建议内容 -->
-                    </div>
-                </div>
+                <div class="bg-slate-800 border border-slate-700 rounded-xl p-6 sticky top-8" id="advice-panel"></div>
             </div>
         </div>
 
-        <!-- 历史记录面板 -->
-        <div id="history-section" class="bg-slate-800 border border-slate-700 rounded-xl p-4 md:p-6 shadow-xl hidden">
+        <!-- ==================== 翻牌后视图 ==================== -->
+        <div id="view-postflop" class="hidden grid-cols-1 lg:grid-cols-12 gap-6 animate-in fade-in duration-300">
+            <div class="lg:col-span-8 space-y-6">
+                <div class="bg-slate-800/50 border border-slate-700 rounded-xl p-6 space-y-6">
+                    <h2 class="text-xl font-bold text-white border-b border-slate-700 pb-2">设定翻牌后场景</h2>
+                    
+                    <!-- 1. 翻前主动权 -->
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-300 mb-2">1. 谁是翻牌前最后的加注者? (Aggressor)</label>
+                        <div class="flex gap-2">
+                            <button onclick="setPfState('aggressor', 'hero')" id="btn-pf-agg-hero" class="flex-1 py-2 rounded-lg text-sm border transition-colors bg-blue-600/20 border-blue-500 text-blue-400">是我 (我有主动权)</button>
+                            <button onclick="setPfState('aggressor', 'villain')" id="btn-pf-agg-villain" class="flex-1 py-2 rounded-lg text-sm border transition-colors bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700">对手 (我在防守)</button>
+                        </div>
+                    </div>
+
+                    <!-- 2. 位置 -->
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-300 mb-2">2. 相对位置优势 (Position)</label>
+                        <div class="flex gap-2">
+                            <button onclick="setPfState('position', 'ip')" id="btn-pf-pos-ip" class="flex-1 py-2 rounded-lg text-sm border transition-colors bg-blue-600/20 border-blue-500 text-blue-400">有位置 (IP - 最后行动)</button>
+                            <button onclick="setPfState('position', 'oop')" id="btn-pf-pos-oop" class="flex-1 py-2 rounded-lg text-sm border transition-colors bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700">无位置 (OOP - 先行动)</button>
+                        </div>
+                    </div>
+
+                    <!-- 3. 公共牌结构 -->
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-300 mb-2">3. 公共牌结构 (Board Texture)</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button onclick="setPfState('texture', 'dry')" id="btn-pf-tex-dry" class="py-2 px-1 rounded-lg text-xs md:text-sm border transition-colors bg-blue-600/20 border-blue-500 text-blue-400 flex flex-col items-center">
+                                <span class="font-bold">干燥 (Dry)</span><span class="text-[10px] text-slate-400 mt-1">如 K♠ 7♦ 2♣</span>
+                            </button>
+                            <button onclick="setPfState('texture', 'dynamic')" id="btn-pf-tex-dynamic" class="py-2 px-1 rounded-lg text-xs md:text-sm border transition-colors bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700 flex flex-col items-center">
+                                <span class="font-bold">动态 (Dynamic)</span><span class="text-[10px] text-slate-400 mt-1">如 Q♥ 8♥ 5♠</span>
+                            </button>
+                            <button onclick="setPfState('texture', 'wet')" id="btn-pf-tex-wet" class="py-2 px-1 rounded-lg text-xs md:text-sm border transition-colors bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700 flex flex-col items-center">
+                                <span class="font-bold">湿润 (Wet)</span><span class="text-[10px] text-slate-400 mt-1">如 J♣ T♣ 9♦</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 4. 自身牌力 -->
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-300 mb-2">4. 你的实际牌力 (Hand Strength)</label>
+                        <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
+                            <button onclick="setPfState('strength', 'nuts')" id="btn-pf-str-nuts" class="py-2 px-1 rounded-lg text-sm border transition-colors bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700">极强牌 (两对及以上)</button>
+                            <button onclick="setPfState('strength', 'topPair')" id="btn-pf-str-topPair" class="py-2 px-1 rounded-lg text-sm border transition-colors bg-blue-600/20 border-blue-500 text-blue-400">顶对 / 超对</button>
+                            <button onclick="setPfState('strength', 'marginal')" id="btn-pf-str-marginal" class="py-2 px-1 rounded-lg text-sm border transition-colors bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700">边缘牌 (中底对/A高)</button>
+                            <button onclick="setPfState('strength', 'strongDraw')" id="btn-pf-str-strongDraw" class="py-2 px-1 rounded-lg text-sm border transition-colors bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700">强听牌 (同花/两头顺)</button>
+                            <button onclick="setPfState('strength', 'air')" id="btn-pf-str-air" class="py-2 px-1 rounded-lg text-sm border transition-colors bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700">空气牌 / 弱听牌</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-4">
+                <div class="bg-slate-800 border border-slate-700 rounded-xl p-6 sticky top-8" id="postflop-advice-panel"></div>
+            </div>
+        </div>
+
+        <!-- ==================== 训练营视图 ==================== -->
+        <div id="view-training" class="hidden flex-col items-center justify-center space-y-6 animate-in fade-in duration-300 py-8">
+            
+            <div class="w-full max-w-3xl bg-slate-800 border border-slate-700 rounded-xl p-6 shadow-2xl relative overflow-hidden">
+                <!-- 训练统计 & 模式切换 -->
+                <div class="flex justify-between items-center mb-6 border-b border-slate-700 pb-4">
+                    <div class="flex bg-slate-900 rounded-lg p-1">
+                        <button onclick="setTrainMode('preflop')" id="btn-train-pre" class="px-4 py-2 rounded-md text-sm font-bold bg-blue-600 text-white shadow">翻牌前训练</button>
+                        <button onclick="setTrainMode('postflop')" id="btn-train-post" class="px-4 py-2 rounded-md text-sm font-bold text-slate-400 hover:text-white">翻牌后训练</button>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-xs text-slate-400 uppercase tracking-wider mb-1">今日正确率</p>
+                        <p class="text-xl font-black text-green-400" id="train-score">0 / 0 <span class="text-sm font-normal text-slate-500">(0%)</span></p>
+                    </div>
+                </div>
+
+                <!-- 题目区域 -->
+                <div id="train-question-area" class="min-h-[200px] flex flex-col items-center justify-center text-center space-y-4">
+                    <!-- 动态注入题目 -->
+                </div>
+
+                <!-- 答案选择区域 -->
+                <div id="train-options-area" class="grid gap-3 mt-8 max-w-lg mx-auto w-full">
+                    <!-- 动态注入选项按钮 -->
+                </div>
+
+                <!-- 结果反馈区域 (默认隐藏) -->
+                <div id="train-result-area" class="hidden mt-6 p-5 rounded-xl border">
+                    <!-- 动态注入结果 -->
+                </div>
+
+            </div>
+        </div>
+
+        <!-- ==================== 历史记录面板 (共享) ==================== -->
+        <div id="history-section" class="bg-slate-800 border border-slate-700 rounded-xl p-4 md:p-6 shadow-xl hidden mt-6">
             <div class="flex justify-between items-center mb-4 border-b border-slate-700 pb-3">
                 <h2 class="text-xl font-bold text-white flex items-center gap-2">
                     <i class="fa-solid fa-clock text-blue-400"></i>
                     历史牌局复盘 (Hand History)
-                    <span class="flex items-center gap-1 text-xs font-normal text-green-400 ml-2 bg-green-900/30 px-2 py-1 rounded-full border border-green-800">
-                        <i class="fa-solid fa-floppy-disk"></i> 本地存储已开启
-                    </span>
                 </h2>
                 <span id="history-count" class="text-sm text-slate-400 px-3 py-1 bg-slate-900 rounded-full">共 0 手牌</span>
             </div>
             
             <div class="overflow-x-auto no-scrollbar">
-                <table class="w-full text-left text-sm text-slate-300 min-w-[600px]">
+                <table class="w-full text-left text-sm text-slate-300 min-w-[800px]">
                     <thead class="text-xs uppercase bg-slate-900/50 text-slate-400">
                         <tr>
-                            <th class="px-4 py-3 rounded-tl-lg">时间</th>
-                            <th class="px-4 py-3">局势</th>
-                            <th class="px-4 py-3">位置</th>
-                            <th class="px-4 py-3">手牌</th>
-                            <th class="px-4 py-3">GTO 建议</th>
+                            <th class="px-4 py-3 rounded-tl-lg">阶段</th>
+                            <th class="px-4 py-3">时间</th>
+                            <th class="px-4 py-3">场景状态</th>
+                            <th class="px-4 py-3">建议行动</th>
                             <th class="px-4 py-3 w-1/3">实战笔记 (自动保存)</th>
                             <th class="px-4 py-3 rounded-tr-lg text-right">操作</th>
                         </tr>
                     </thead>
-                    <tbody id="history-table-body">
-                        <!-- 动态生成历史记录 -->
-                    </tbody>
+                    <tbody id="history-table-body"></tbody>
                 </table>
             </div>
         </div>
@@ -133,7 +225,7 @@
 
     <!-- 核心逻辑脚本 -->
     <script>
-        // --- 核心数据配置 ---
+        // --- 基础数据配置 ---
         const rangeUTG_6max = "AA KK QQ JJ TT 99 88 77 66 55 AKs AQs AJs ATs A5s A4s KQs KJs KTs QJs QTs JTs T9s 98s 87s 76s 65s AKo AQo";
         const rangeHJ_6max = "AA KK QQ JJ TT 99 88 77 66 55 44 AKs AQs AJs ATs A9s A8s A5s A4s A3s KQs KJs KTs K9s QJs QTs JTs J9s T9s 98s 87s 76s 65s 54s AKo AQo AJo KQo";
         const rangeCO_6max = "AA KK QQ JJ TT 99 88 77 66 55 44 33 22 AKs AQs AJs ATs A9s A8s A7s A6s A5s A4s A3s A2s KQs KJs KTs K9s K8s QJs QTs Q9s JTs J9s T9s T8s 98s 97s 87s 86s 76s 75s 65s 54s AKo AQo AJo ATo KQo KJo QJo";
@@ -145,23 +237,8 @@
         const rangeUTG3_9max = "AA KK QQ JJ TT 99 88 77 66 AKs AQs AJs ATs A5s A4s KQs KJs KTs QJs QTs JTs T9s 98s 87s 76s AKo AQo";
 
         const GTO_RANGES = {
-            '6-Max': {
-                'UTG (枪口位)': rangeUTG_6max,
-                'HJ (劫机位)': rangeHJ_6max,
-                'CO (关门位)': rangeCO_6max,
-                'BTN (庄家位)': rangeBTN_6max,
-                'SB (小盲位)': rangeSB_6max
-            },
-            '9-Max': {
-                'UTG+1 (枪口+1)': rangeUTG1_9max,
-                'UTG+2 (枪口+2)': rangeUTG2_9max,
-                'UTG+3 (枪口+3)': rangeUTG3_9max,
-                'LJ (低劫位)': rangeUTG_6max, 
-                'HJ (劫机位)': rangeHJ_6max,
-                'CO (关门位)': rangeCO_6max,
-                'BTN (庄家位)': rangeBTN_6max,
-                'SB (小盲位)': rangeSB_6max
-            }
+            '6-Max': { 'UTG (枪口位)': rangeUTG_6max, 'HJ (劫机位)': rangeHJ_6max, 'CO (关门位)': rangeCO_6max, 'BTN (庄家位)': rangeBTN_6max, 'SB (小盲位)': rangeSB_6max },
+            '9-Max': { 'UTG+1 (枪口+1)': rangeUTG1_9max, 'UTG+2 (枪口+2)': rangeUTG2_9max, 'UTG+3 (枪口+3)': rangeUTG3_9max, 'LJ (低劫位)': rangeUTG_6max, 'HJ (劫机位)': rangeHJ_6max, 'CO (关门位)': rangeCO_6max, 'BTN (庄家位)': rangeBTN_6max, 'SB (小盲位)': rangeSB_6max }
         };
 
         const POSITION_INFO = {
@@ -172,316 +249,473 @@
             'LJ (低劫位)': '中期位置，牌局逐渐清晰，可以开始引入中等强度的同花连牌。',
             'HJ (劫机位)': '中后期位置，准备偷盲的起始点，范围显著拓宽。',
             'CO (关门位)': '绝佳位置，仅次于庄家。可以进行广泛的加注和施压。',
-            'BTN (庄家位)': '全桌最佳位置！翻牌后永远最后行动，拥有极宽的率先加注范围。',
-            'SB (小盲位)': '翻牌前倒数第二行动，但翻牌后永远最先行动（位置最差）。需要较强的牌来弥补位置劣势。'
+            'BTN (庄家位)': '全桌最佳位置！拥有极宽的率先加注范围。',
+            'SB (小盲位)': '翻牌后永远最先行动（位置最差）。需要较强的牌来弥补位置劣势。'
         };
 
         const RANKS = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2'];
 
-        // --- 全局状态 ---
+        const labels = {
+            hero: '我方加注', villain: '对手加注',
+            ip: '有位置', oop: '无位置',
+            dry: '干燥面', dynamic: '动态面', wet: '湿润面',
+            nuts: '极强牌', topPair: '顶对/超对', marginal: '边缘牌', strongDraw: '强听牌', air: '空气牌'
+        };
+
+        // --- 状态管理 ---
         let state = {
+            currentTab: 'preflop', // 'preflop' | 'postflop' | 'training'
+            
+            // 翻牌前状态
             tableSize: '6-Max',
             position: 'UTG (枪口位)',
             selectedHand: null,
             actionScenario: 'RFI',
-            history: JSON.parse(localStorage.getItem('gtoPokerHistory') || '[]')
+            
+            // 翻牌后状态
+            pfAggressor: 'hero',
+            pfPosition: 'ip',
+            pfTexture: 'dry',
+            pfStrength: 'topPair',
+            
+            // 历史记录
+            history: JSON.parse(localStorage.getItem('gtoPokerHistory') || '[]'),
+
+            // 训练营状态
+            trainMode: 'preflop', // 'preflop' | 'postflop'
+            trainQuestion: null,
+            trainAnswered: false,
+            trainStats: { correct: 0, total: 0 }
         };
 
-        // --- 核心函数 ---
-
-        function getAdvice(hand) {
+        // --- 核心 GTO 引擎重构 (支持传参) ---
+        function getPreFlopAdvice(hand, size, pos, scenario) {
             if (!hand) return null;
-            const rangeSet = new Set((GTO_RANGES[state.tableSize][state.position] || '').split(' '));
-            
-            if (state.actionScenario === 'FacingRaise') {
-                return {
-                    action: '复杂情况 (建议收紧)',
-                    color: 'text-yellow-400',
-                    bg: 'bg-yellow-500/20',
-                    border: 'border-yellow-500/50',
-                    icon: '<i class="fa-regular fa-circle-question text-yellow-400 text-2xl"></i>',
-                    desc: '面临加注时的 GTO 策略极为复杂，取决于对手的位置和加注尺度。一般建议：将目前的 RFI (率先加注) 范围收紧 50% 以上，进行 3-Bet (反加) 或弃牌，极少跟注。'
-                };
+            const rangeSet = new Set((GTO_RANGES[size][pos] || '').split(' '));
+            if (scenario === 'FacingRaise') {
+                return { action: '弃牌 / 3-Bet (收紧)', category: 'fold', color: 'text-yellow-400', icon: '<i class="fa-regular fa-circle-question text-yellow-400 text-2xl"></i>', desc: '面临加注时，建议将目前的率先加注范围收紧 50% 以上，进行 3-Bet 或弃牌。' };
             }
-
             if (rangeSet.has(hand)) {
-                return {
-                    action: '加注 (Raise)',
-                    color: 'text-red-400',
-                    bg: 'bg-red-500/20',
-                    border: 'border-red-500/50',
-                    icon: '<i class="fa-solid fa-play text-red-400 text-2xl"></i>',
-                    desc: '在当前位置，该牌型具有正期望值 (EV)。根据 GTO 理论，建议率先加注 (Raise First In) 入池，以掌握主动权并压缩对手底池赔率。'
-                };
+                return { action: '加注 (Raise)', category: 'raise', color: 'text-red-400', icon: '<i class="fa-solid fa-play text-red-400 text-2xl"></i>', desc: '该牌型具有正 EV。建议率先加注入池，掌握主动权。' };
             } else {
-                return {
-                    action: '弃牌 (Fold)',
-                    color: 'text-slate-400',
-                    bg: 'bg-slate-700/50',
-                    border: 'border-slate-600',
-                    icon: '<i class="fa-solid fa-triangle-exclamation text-slate-400 text-2xl"></i>',
-                    desc: '该牌型在当前位置过于边缘或处于劣势。强行入池会在翻牌后陷入困境，导致长期 EV 亏损，建议果断弃牌。'
-                };
+                return { action: '弃牌 (Fold)', category: 'fold', color: 'text-slate-400', icon: '<i class="fa-solid fa-triangle-exclamation text-slate-400 text-2xl"></i>', desc: '该牌型过于边缘。强行入池会导致长期 EV 亏损。' };
             }
         }
 
-        // --- 渲染 UI 函数 ---
+        function getPostFlopAdvice(agg, pos, tex, str) {
+            let action = '', color = '', icon = '', desc = '', trainCat = '';
 
-        function renderTableSize() {
-            const container = document.getElementById('table-size-container');
-            container.innerHTML = ['6-Max', '9-Max'].map(size => {
-                const isActive = state.tableSize === size;
-                const icon = size === '6-Max' ? '<i class="fa-solid fa-user mr-2"></i>' : '<i class="fa-solid fa-user-group mr-2"></i>';
-                const classes = isActive 
-                    ? 'bg-red-500 text-white shadow-lg' 
-                    : 'text-slate-400 hover:text-white';
-                return `<button onclick="setTableSize('${size}')" class="px-4 py-2 rounded-md text-sm font-medium transition-all ${classes}">${icon}${size}</button>`;
-            }).join('');
+            if (agg === 'hero') {
+                if (str === 'nuts' || str === 'topPair') {
+                    action = '价值下注 (Value Bet)'; trainCat = 'bet'; color = 'text-red-400'; icon = 'fa-solid fa-coins';
+                    desc = `你有范围优势和牌力优势。在${labels[tex]}上，应该进行持续下注来榨取价值，并保护手牌。`;
+                } else if (str === 'marginal') {
+                    action = '过牌控制底池 (Check)'; trainCat = 'check'; color = 'text-yellow-400'; icon = 'fa-solid fa-hand';
+                    desc = `边缘牌通常不具备打满三条街的价值。GTO建议选择过牌以控制底池大小。`;
+                } else if (str === 'strongDraw') {
+                    action = '半诈唬下注 (Semi-Bluff)'; trainCat = 'bet'; color = 'text-orange-400'; icon = 'fa-solid fa-fire';
+                    desc = `强听牌是最好的诈唬武器。不仅有几率直接打走对手，一旦听牌击中还能赢大底池。`;
+                } else if (str === 'air') {
+                    if (tex === 'dry') {
+                        action = '范围下注诈唬 (Range C-Bet)'; trainCat = 'bet'; color = 'text-purple-400'; icon = 'fa-solid fa-mask';
+                        desc = '在极其干燥的牌面上，作为翻前加注者你的范围依然领先。可以使用小尺度高频诈唬。';
+                    } else {
+                        action = '过牌放弃 (Check/Fold)'; trainCat = 'fold'; color = 'text-slate-400'; icon = 'fa-solid fa-flag';
+                        desc = `在${labels[tex]}上，对手极有可能击中。空气牌没有任何胜率，建议直接放弃。`;
+                    }
+                }
+            } else {
+                if (str === 'nuts') {
+                    action = pos === 'oop' ? '过牌-加注 (Check-Raise)' : '平跟慢打 (Call)'; 
+                    trainCat = pos === 'oop' ? 'bet' : 'check';
+                    color = 'text-red-400'; icon = 'fa-solid fa-bolt';
+                    desc = pos === 'oop' ? `无位置极强牌建议 Check-Raise 迅速做大底池。` : `有位置时可以平跟慢打隐藏牌力。`;
+                } else if (str === 'topPair') {
+                    action = '跟注防守 (Call)'; trainCat = 'check'; color = 'text-blue-400'; icon = 'fa-solid fa-shield';
+                    desc = '面对持续下注，顶对通常只是抓诈唬，跟注是标准打法。';
+                } else if (str === 'marginal') {
+                    action = '有条件跟注 (Conditional Call)'; trainCat = 'check'; color = 'text-yellow-400'; icon = 'fa-solid fa-scale-balanced';
+                    desc = `取决于对手的下注尺度。小注必须跟注防守；如果对手下重注考虑弃牌。`;
+                } else if (str === 'strongDraw') {
+                    action = pos === 'oop' ? '过牌加注/跟注' : '跟注买牌 (Call)';
+                    trainCat = pos === 'oop' ? 'bet' : 'check';
+                    color = 'text-orange-400'; icon = 'fa-solid fa-shuffle';
+                    desc = pos === 'oop' ? `在无位置面对下注，强听牌经常作为 Check-Raise 的半诈唬组合。` : `有位置时通常平跟看转牌。`;
+                } else if (str === 'air') {
+                    action = '果断弃牌 (Fold)'; trainCat = 'fold'; color = 'text-slate-400'; icon = 'fa-solid fa-trash-can';
+                    desc = '对手是加注者且有主动权，你拿着空气牌，没有任何理由继续。';
+                }
+            }
+            return { action, category: trainCat, color, icon, desc };
         }
 
-        function renderPositions() {
-            const container = document.getElementById('position-container');
-            const positions = Object.keys(GTO_RANGES[state.tableSize]);
-            container.innerHTML = positions.map(pos => {
-                const isActive = state.position === pos;
-                const shortPos = pos.split(' ')[0];
-                const classes = isActive
-                    ? 'bg-slate-200 text-slate-900 border-slate-200 font-bold'
-                    : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-500 hover:text-white';
-                return `<button onclick="setPosition('${pos}')" class="px-3 py-1.5 rounded-lg text-xs md:text-sm border transition-all ${classes}">${shortPos}</button>`;
-            }).join('');
-            document.getElementById('position-info-text').innerText = POSITION_INFO[state.position];
-        }
-
-        function renderGrid() {
-            const container = document.getElementById('hand-grid');
-            container.innerHTML = '';
-            const rangeSet = new Set((GTO_RANGES[state.tableSize][state.position] || '').split(' '));
-
-            RANKS.forEach((rowRank, i) => {
-                RANKS.forEach((colRank, j) => {
-                    let hand = ''; let type = '';
-                    if (i === j) { hand = rowRank + colRank; type = 'pair'; }
-                    else if (i < j) { hand = rowRank + colRank + 's'; type = 'suited'; }
-                    else { hand = colRank + rowRank + 'o'; type = 'offsuit'; }
-
-                    const inRange = rangeSet.has(hand);
-                    const isSelected = state.selectedHand === hand;
-
-                    let bgClass = 'bg-slate-800';
-                    if (type === 'pair') bgClass = 'bg-slate-700/80';
-                    else if (type === 'suited') bgClass = 'bg-slate-800/80';
-                    else bgClass = 'bg-slate-900/80';
-
-                    if (inRange && state.actionScenario === 'RFI') {
-                        bgClass = 'bg-red-500 text-white font-bold shadow-sm';
-                    } else if (inRange && state.actionScenario === 'FacingRaise') {
-                        bgClass = 'bg-yellow-500 text-slate-900 font-bold shadow-sm';
-                    } else {
-                        bgClass += ' text-slate-500';
-                    }
-
-                    if (isSelected) {
-                        bgClass += ' ring-2 ring-white ring-offset-1 ring-offset-slate-900 z-10 scale-110';
-                    } else {
-                        bgClass += ' hover:opacity-80';
-                    }
-
-                    const div = document.createElement('div');
-                    // 组合 Tailwind 类
-                    div.className = `relative flex items-center justify-center rounded-sm cursor-pointer text-[10px] md:text-xs xl:text-sm transition-all ${bgClass}`;
-                    div.style.aspectRatio = "1 / 1"; // 确保正方形
-                    div.innerText = hand;
-                    div.onclick = () => {
-                        state.selectedHand = hand;
-                        renderAll();
-                    };
-                    container.appendChild(div);
-                });
+        // --- 视图切换逻辑 ---
+        function switchTab(tab) {
+            state.currentTab = tab;
+            ['preflop', 'postflop', 'training'].forEach(t => {
+                const btn = document.getElementById(`tab-${t}`);
+                const view = document.getElementById(`view-${t}`);
+                if (t === tab) {
+                    btn.className = "pb-2 px-1 tab-active transition-colors";
+                    view.classList.remove('hidden');
+                    if (t !== 'training') view.classList.add('grid');
+                    else view.classList.add('flex');
+                } else {
+                    btn.className = "pb-2 px-1 tab-inactive transition-colors hover:text-white";
+                    view.classList.add('hidden');
+                    view.classList.remove('grid', 'flex');
+                }
             });
+            
+            // 隐藏/显示历史记录 (训练营不需要显示底部的历史记录)
+            const historySec = document.getElementById('history-section');
+            if (tab === 'training') historySec.classList.add('hidden');
+            else if (state.history.length > 0) historySec.classList.remove('hidden');
+
+            renderAll();
         }
 
-        function renderAdvice() {
-            const container = document.getElementById('advice-panel');
-            if (!state.selectedHand) {
-                container.innerHTML = `
-                    <div class="flex flex-col items-center justify-center py-12 text-slate-500 text-center space-y-3">
-                        <div class="w-16 h-16 rounded-full bg-slate-700/50 flex items-center justify-center">
-                            <i class="fa-solid fa-shield-halved text-3xl opacity-50"></i>
-                        </div>
-                        <p>请在左侧矩阵中点击选择<br/>你的两张起手底牌</p>
-                    </div>`;
-                return;
+        // --- 基础交互函数 (翻牌前/后) ---
+        function setTableSize(size) { state.tableSize = size; state.position = Object.keys(GTO_RANGES[size])[0]; state.selectedHand = null; renderAll(); }
+        function setPosition(pos) { state.position = pos; state.selectedHand = null; renderAll(); }
+        function setActionScenario(scenario) { state.actionScenario = scenario; renderAll(); }
+        function setPfState(key, value) { state[`pf${key.charAt(0).toUpperCase() + key.slice(1)}`] = value; renderAll(); }
+
+        // --- 训练营核心逻辑 ---
+        function setTrainMode(mode) {
+            state.trainMode = mode;
+            initTrainQuestion();
+        }
+
+        function getSuitSymbol(suitStr) {
+            if(suitStr==='s') return {s:'♠', c:'text-slate-800'};
+            if(suitStr==='h') return {s:'♥', c:'text-red-600'};
+            if(suitStr==='d') return {s:'♦', c:'text-red-600'};
+            if(suitStr==='c') return {s:'♣', c:'text-slate-800'};
+        }
+
+        function generateCardsHTML(hand) {
+            let r1 = hand[0], r2 = hand[1], type = hand.length > 2 ? hand[2] : 'p';
+            const suits = ['s','h','d','c'];
+            let s1, s2;
+            if (type === 's') {
+                s1 = s2 = suits[Math.floor(Math.random()*4)];
+            } else {
+                s1 = suits[Math.floor(Math.random()*4)];
+                s2 = suits[Math.floor(Math.random()*4)];
+                while(s1 === s2) s2 = suits[Math.floor(Math.random()*4)];
             }
+            let ss1 = getSuitSymbol(s1), ss2 = getSuitSymbol(s2);
 
-            const advice = getAdvice(state.selectedHand);
-            const shortPos = state.position.split(' ')[0];
-
-            container.innerHTML = `
-                <div class="space-y-6">
-                    <div class="flex justify-between items-center bg-slate-900/50 p-4 rounded-lg border border-slate-700">
-                        <div>
-                            <p class="text-xs text-slate-400 uppercase tracking-wider mb-1">当前手牌</p>
-                            <p class="text-3xl font-black tracking-tight text-white">${state.selectedHand}</p>
-                        </div>
-                        <div class="text-right">
-                            <p class="text-xs text-slate-400 uppercase tracking-wider mb-1">所处位置</p>
-                            <p class="text-lg font-bold text-slate-300">${shortPos}</p>
-                        </div>
+            return `
+                <div class="flex gap-3 justify-center my-4">
+                    <div class="w-16 h-24 md:w-20 md:h-28 bg-white rounded-lg shadow-md flex flex-col justify-between p-2 border border-slate-300">
+                        <span class="font-bold text-lg md:text-xl ${ss1.c} leading-none text-left">${r1}</span>
+                        <span class="text-3xl md:text-4xl ${ss1.c} text-center leading-none">${ss1.s}</span>
                     </div>
-
-                    <div class="p-5 rounded-xl border ${advice.border} ${advice.bg}">
-                        <div class="flex items-center gap-3 mb-3">
-                            ${advice.icon}
-                            <h4 class="text-xl font-bold ${advice.color}">${advice.action}</h4>
-                        </div>
-                        <p class="text-sm text-slate-300 leading-relaxed">${advice.desc}</p>
+                    <div class="w-16 h-24 md:w-20 md:h-28 bg-white rounded-lg shadow-md flex flex-col justify-between p-2 border border-slate-300">
+                        <span class="font-bold text-lg md:text-xl ${ss2.c} leading-none text-left">${r2}</span>
+                        <span class="text-3xl md:text-4xl ${ss2.c} text-center leading-none">${ss2.s}</span>
                     </div>
-
-                    <div class="pt-4 border-t border-slate-700">
-                        <h5 class="text-sm font-semibold text-slate-300 mb-2">GTO 补充原则：</h5>
-                        <ul class="space-y-2 text-xs text-slate-400">
-                            <li class="flex gap-2"><span class="text-red-400">•</span> RFI (率先入池) 标准尺度通常为 2.2x - 2.5x 大盲注。</li>
-                            <li class="flex gap-2"><span class="text-red-400">•</span> 如果前面已经有人平跟 (Limp)，本矩阵依然有参考价值，需要加大加注尺度。</li>
-                            <li class="flex gap-2"><span class="text-red-400">•</span> 矩阵为混合策略的简化版。边缘牌 (如 A5s) 实战中可能是以 50% 频率加注。</li>
-                        </ul>
-                    </div>
-
-                    <button onclick="saveToHistory()" class="w-full mt-4 flex items-center justify-center gap-2 py-3 px-4 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold shadow-lg transition-colors">
-                        <i class="fa-solid fa-floppy-disk"></i> 记录此手牌至复盘历史
-                    </button>
                 </div>
             `;
         }
 
-        function renderHistory() {
-            const section = document.getElementById('history-section');
-            const tbody = document.getElementById('history-table-body');
-            const count = document.getElementById('history-count');
+        function initTrainQuestion() {
+            state.trainAnswered = false;
+            if (state.trainMode === 'preflop') {
+                const sizes = ['6-Max', '9-Max'];
+                const size = sizes[Math.floor(Math.random() * sizes.length)];
+                const positions = Object.keys(GTO_RANGES[size]);
+                const pos = positions[Math.floor(Math.random() * positions.length)];
+                const r1 = RANKS[Math.floor(Math.random() * RANKS.length)];
+                const r2 = RANKS[Math.floor(Math.random() * RANKS.length)];
+                
+                const idx1 = RANKS.indexOf(r1), idx2 = RANKS.indexOf(r2);
+                let finalHand = "";
+                if (idx1 === idx2) finalHand = r1 + r2;
+                else if (idx1 < idx2) finalHand = r1 + r2 + (Math.random()>0.5?'s':'o');
+                else finalHand = r2 + r1 + (Math.random()>0.5?'s':'o');
+
+                state.trainQuestion = { type: 'preflop', size, pos, hand: finalHand, scenario: 'RFI' };
+            } else {
+                const aggs = ['hero', 'villain'], poss = ['ip', 'oop'], texs = ['dry', 'dynamic', 'wet'], strs = ['nuts', 'topPair', 'marginal', 'strongDraw', 'air'];
+                state.trainQuestion = {
+                    type: 'postflop',
+                    agg: aggs[Math.floor(Math.random()*aggs.length)],
+                    pos: poss[Math.floor(Math.random()*poss.length)],
+                    tex: texs[Math.floor(Math.random()*texs.length)],
+                    str: strs[Math.floor(Math.random()*strs.length)]
+                };
+            }
+            renderAll();
+        }
+
+        function handleTrainAnswer(userChoice) {
+            if(state.trainAnswered) return;
+            state.trainAnswered = true;
+            state.trainStats.total++;
             
-            if (state.history.length === 0) {
-                section.classList.add('hidden');
+            const q = state.trainQuestion;
+            let isCorrect = false;
+            let advice = null;
+
+            if (q.type === 'preflop') {
+                advice = getPreFlopAdvice(q.hand, q.size, q.pos, q.scenario);
+                isCorrect = (userChoice === advice.category);
+            } else {
+                advice = getPostFlopAdvice(q.agg, q.pos, q.tex, q.str);
+                isCorrect = (userChoice === advice.category);
+            }
+
+            if(isCorrect) state.trainStats.correct++;
+
+            const resultArea = document.getElementById('train-result-area');
+            resultArea.classList.remove('hidden', 'bg-red-900/30', 'border-red-700', 'bg-green-900/30', 'border-green-700');
+            resultArea.classList.add(isCorrect ? 'bg-green-900/30' : 'bg-red-900/30', isCorrect ? 'border-green-700' : 'border-red-700');
+            
+            resultArea.innerHTML = `
+                <div class="flex items-center gap-3 mb-2">
+                    <i class="fa-solid ${isCorrect ? 'fa-circle-check text-green-400' : 'fa-circle-xmark text-red-400'} text-3xl"></i>
+                    <h3 class="text-xl font-bold text-white">${isCorrect ? '回答正确！' : '回答错误！'}</h3>
+                </div>
+                <div class="mt-4 p-4 bg-slate-900/60 rounded border border-slate-700">
+                    <p class="text-sm text-slate-400 mb-1">GTO 标准行动：</p>
+                    <p class="text-lg font-bold ${advice.color} mb-2">${advice.action}</p>
+                    <p class="text-sm text-slate-300">${advice.desc}</p>
+                </div>
+                <button onclick="initTrainQuestion()" class="w-full mt-4 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold shadow-lg transition-colors">
+                    下一题 (Next) <i class="fa-solid fa-arrow-right ml-1"></i>
+                </button>
+            `;
+            renderTrainScore();
+        }
+
+        // --- 渲染引擎 ---
+        function renderTrainScore() {
+            const pct = state.trainStats.total === 0 ? 0 : Math.round((state.trainStats.correct / state.trainStats.total) * 100);
+            document.getElementById('train-score').innerHTML = `${state.trainStats.correct} / ${state.trainStats.total} <span class="text-sm font-normal text-slate-500">(${pct}%)</span>`;
+        }
+
+        function renderTraining() {
+            const btnPre = document.getElementById('btn-train-pre');
+            const btnPost = document.getElementById('btn-train-post');
+            if (state.trainMode === 'preflop') {
+                btnPre.className = "px-4 py-2 rounded-md text-sm font-bold bg-blue-600 text-white shadow transition-colors";
+                btnPost.className = "px-4 py-2 rounded-md text-sm font-bold text-slate-400 hover:text-white transition-colors";
+            } else {
+                btnPost.className = "px-4 py-2 rounded-md text-sm font-bold bg-blue-600 text-white shadow transition-colors";
+                btnPre.className = "px-4 py-2 rounded-md text-sm font-bold text-slate-400 hover:text-white transition-colors";
+            }
+
+            renderTrainScore();
+
+            if(!state.trainQuestion) initTrainQuestion();
+            const q = state.trainQuestion;
+            const qArea = document.getElementById('train-question-area');
+            const optArea = document.getElementById('train-options-area');
+            const resArea = document.getElementById('train-result-area');
+
+            if (!state.trainAnswered) {
+                resArea.classList.add('hidden');
+                optArea.classList.remove('hidden');
+            } else {
+                optArea.classList.add('hidden'); // 答题后隐藏选项
+            }
+
+            if (q.type === 'preflop') {
+                qArea.innerHTML = `
+                    <div class="inline-block px-3 py-1 bg-slate-700 rounded-full text-xs font-bold text-slate-300 mb-2">
+                        ${q.size} | 没人入池 (RFI)
+                    </div>
+                    <h2 class="text-xl md:text-2xl font-bold text-white">你在 <span class="text-blue-400">${q.pos.split(' ')[0]}</span> 位置，拿到：</h2>
+                    ${generateCardsHTML(q.hand)}
+                    <p class="text-slate-400 text-sm mt-2">你应该作何行动？</p>
+                `;
+                optArea.className = "grid grid-cols-2 gap-4 mt-6 max-w-sm mx-auto w-full";
+                optArea.innerHTML = `
+                    <button onclick="handleTrainAnswer('raise')" class="py-4 bg-red-600 hover:bg-red-500 text-white rounded-xl font-bold shadow-lg text-lg"><i class="fa-solid fa-play mr-2"></i>加注 (Raise)</button>
+                    <button onclick="handleTrainAnswer('fold')" class="py-4 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-bold shadow-lg text-lg"><i class="fa-solid fa-flag mr-2"></i>弃牌 (Fold)</button>
+                `;
+            } else {
+                qArea.innerHTML = `
+                    <h2 class="text-xl md:text-2xl font-bold text-white mb-4">翻牌后局势评估</h2>
+                    <div class="grid grid-cols-2 gap-3 text-left w-full max-w-md bg-slate-900/50 p-4 rounded-xl border border-slate-700">
+                        <div class="flex flex-col"><span class="text-xs text-slate-500">翻前状态</span><span class="font-bold text-blue-300">${labels[q.agg]}</span></div>
+                        <div class="flex flex-col"><span class="text-xs text-slate-500">相对位置</span><span class="font-bold text-blue-300">${labels[q.pos]}</span></div>
+                        <div class="flex flex-col"><span class="text-xs text-slate-500">公共牌面</span><span class="font-bold text-purple-300">${labels[q.tex]}</span></div>
+                        <div class="flex flex-col"><span class="text-xs text-slate-500">你的牌力</span><span class="font-bold text-orange-300">${labels[q.str]}</span></div>
+                    </div>
+                    <p class="text-slate-400 text-sm mt-4">最佳行动策略是？</p>
+                `;
+                optArea.className = "grid grid-cols-1 gap-3 mt-6 max-w-sm mx-auto w-full";
+                optArea.innerHTML = `
+                    <button onclick="handleTrainAnswer('bet')" class="py-3 border border-red-500/50 bg-red-900/20 hover:bg-red-600 hover:text-white text-red-400 rounded-xl font-bold shadow transition-colors"><i class="fa-solid fa-fire mr-2"></i>主动下注 / 加注</button>
+                    <button onclick="handleTrainAnswer('check')" class="py-3 border border-blue-500/50 bg-blue-900/20 hover:bg-blue-600 hover:text-white text-blue-400 rounded-xl font-bold shadow transition-colors"><i class="fa-solid fa-hand mr-2"></i>过牌控制 / 跟注防守</button>
+                    <button onclick="handleTrainAnswer('fold')" class="py-3 border border-slate-500/50 bg-slate-800 hover:bg-slate-600 hover:text-white text-slate-400 rounded-xl font-bold shadow transition-colors"><i class="fa-solid fa-flag mr-2"></i>果断弃牌</button>
+                `;
+            }
+        }
+
+        function renderAll() {
+            if (state.currentTab === 'training') {
+                renderTraining();
                 return;
             }
-            
-            section.classList.remove('hidden');
-            count.innerText = `共 ${state.history.length} 手牌`;
-            
-            tbody.innerHTML = state.history.map(record => {
-                const adviceColor = record.advice.includes('加注') ? 'text-red-400 font-medium' : record.advice.includes('弃牌') ? 'text-slate-500' : 'text-yellow-400';
-                const scenarioColor = record.actionScenario === 'RFI' ? 'bg-blue-900/50 text-blue-300' : 'bg-yellow-900/50 text-yellow-300';
+
+            if (state.currentTab === 'preflop') {
+                document.getElementById('btn-scenario-RFI').className = `flex-1 py-2 px-3 rounded-lg text-sm border ${state.actionScenario === 'RFI' ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'}`;
+                document.getElementById('btn-scenario-FacingRaise').className = `flex-1 py-2 px-3 rounded-lg text-sm border ${state.actionScenario === 'FacingRaise' ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'}`;
                 
-                return `
-                    <tr class="border-b border-slate-700/50 hover:bg-slate-700/30 transition-colors">
-                        <td class="px-4 py-3 whitespace-nowrap text-slate-400">${record.time}</td>
-                        <td class="px-4 py-3 whitespace-nowrap">
-                            <span class="px-2 py-1 rounded text-xs ${scenarioColor}">${record.tableSize} | ${record.actionScenario}</span>
-                        </td>
-                        <td class="px-4 py-3 font-bold text-slate-200">${record.position}</td>
-                        <td class="px-4 py-3">
-                            <span class="bg-slate-900 px-2 py-1 rounded font-bold border border-slate-600 shadow-sm">${record.hand}</span>
-                        </td>
-                        <td class="px-4 py-3"><span class="${adviceColor}">${record.advice}</span></td>
-                        <td class="px-4 py-3">
-                            <div class="flex items-center gap-2 bg-slate-900/80 border border-slate-700 rounded px-2 py-1.5 focus-within:border-blue-500 focus-within:ring-1 transition-all">
-                                <i class="fa-regular fa-file-lines text-slate-500"></i>
-                                <input type="text" value="${record.note || ''}" 
-                                       oninput="updateHistoryNote(${record.id}, this.value)"
-                                       placeholder="输入实战笔记..." 
-                                       class="bg-transparent border-none outline-none w-full text-sm text-slate-200 placeholder-slate-600">
-                            </div>
-                        </td>
-                        <td class="px-4 py-3 text-right">
-                            <button onclick="deleteHistory(${record.id})" class="p-1.5 text-slate-500 hover:text-red-400 hover:bg-slate-800 rounded transition-colors" title="删除">
-                                <i class="fa-solid fa-trash"></i>
-                            </button>
-                        </td>
-                    </tr>
-                `;
-            }).join('');
-        }
+                document.getElementById('table-size-container').innerHTML = ['6-Max', '9-Max'].map(size => 
+                    `<button onclick="setTableSize('${size}')" class="px-4 py-2 rounded-md text-sm font-medium transition-all ${state.tableSize === size ? 'bg-red-500 text-white shadow-lg' : 'text-slate-400 hover:text-white'}">${size}</button>`
+                ).join('');
 
-        // --- 交互动作 ---
+                const posHtml = Object.keys(GTO_RANGES[state.tableSize]).map(pos => {
+                    const shortPos = pos.split(' ')[0];
+                    return `<button onclick="setPosition('${pos}')" class="px-3 py-1.5 rounded-lg text-xs md:text-sm border transition-all ${state.position === pos ? 'bg-slate-200 text-slate-900 border-slate-200 font-bold' : 'bg-slate-800 border-slate-700 text-slate-400 hover:border-slate-500'}">${shortPos}</button>`;
+                }).join('');
+                document.getElementById('position-container').innerHTML = posHtml;
+                document.getElementById('position-info-text').innerText = POSITION_INFO[state.position];
 
-        function setTableSize(size) {
-            state.tableSize = size;
-            state.position = Object.keys(GTO_RANGES[size])[0];
-            state.selectedHand = null;
-            renderAll();
-        }
+                const gridContainer = document.getElementById('hand-grid');
+                gridContainer.innerHTML = '';
+                const rangeSet = new Set((GTO_RANGES[state.tableSize][state.position] || '').split(' '));
+                RANKS.forEach((rowRank, i) => {
+                    RANKS.forEach((colRank, j) => {
+                        let hand = '', type = '';
+                        if (i === j) { hand = rowRank + colRank; type = 'pair'; }
+                        else if (i < j) { hand = rowRank + colRank + 's'; type = 'suited'; }
+                        else { hand = colRank + rowRank + 'o'; type = 'offsuit'; }
+                        
+                        let bgClass = type === 'pair' ? 'bg-slate-700/80' : type === 'suited' ? 'bg-slate-800/80' : 'bg-slate-900/80';
+                        const inRange = rangeSet.has(hand);
+                        
+                        if (inRange && state.actionScenario === 'RFI') bgClass = 'bg-red-500 text-white font-bold shadow-sm';
+                        else if (inRange && state.actionScenario === 'FacingRaise') bgClass = 'bg-yellow-500 text-slate-900 font-bold shadow-sm';
+                        else bgClass += ' text-slate-500';
 
-        function setPosition(pos) {
-            state.position = pos;
-            state.selectedHand = null;
-            renderAll();
-        }
+                        if (state.selectedHand === hand) bgClass += ' ring-2 ring-white ring-offset-1 ring-offset-slate-900 z-10 scale-110';
+                        else bgClass += ' hover:opacity-80';
 
-        function setActionScenario(scenario) {
-            state.actionScenario = scenario;
-            
-            // 更新按钮样式
-            const btnRFI = document.getElementById('btn-scenario-RFI');
-            const btnRaise = document.getElementById('btn-scenario-FacingRaise');
-            
-            if(scenario === 'RFI') {
-                btnRFI.className = "flex-1 py-2 px-3 rounded-lg text-sm border bg-blue-600/20 border-blue-500 text-blue-400";
-                btnRaise.className = "flex-1 py-2 px-3 rounded-lg text-sm border bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700";
+                        const div = document.createElement('div');
+                        div.className = `relative flex items-center justify-center rounded-sm cursor-pointer text-[10px] md:text-xs xl:text-sm transition-all ${bgClass}`;
+                        div.style.aspectRatio = "1 / 1";
+                        div.innerText = hand;
+                        div.onclick = () => { state.selectedHand = hand; renderAll(); };
+                        gridContainer.appendChild(div);
+                    });
+                });
+
+                const adviceCont = document.getElementById('advice-panel');
+                if (!state.selectedHand) {
+                    adviceCont.innerHTML = `<h3 class="text-xl font-bold text-white border-b border-slate-700 pb-3 mb-4"><i class="fa-solid fa-circle-check text-green-400 mr-2"></i>GTO 决策建议</h3><div class="flex flex-col items-center justify-center py-12 text-slate-500 text-center"><i class="fa-solid fa-hand-pointer text-4xl mb-4 opacity-50"></i><p>请在左侧矩阵中选择起手底牌</p></div>`;
+                } else {
+                    const advice = getPreFlopAdvice(state.selectedHand, state.tableSize, state.position, state.actionScenario);
+                    adviceCont.innerHTML = `
+                        <h3 class="text-xl font-bold text-white border-b border-slate-700 pb-3 mb-4"><i class="fa-solid fa-circle-check text-green-400 mr-2"></i>GTO 决策建议</h3>
+                        <div class="flex justify-between items-center bg-slate-900/50 p-4 rounded-lg border border-slate-700 mb-4">
+                            <div><p class="text-xs text-slate-400 mb-1">当前手牌</p><p class="text-3xl font-black text-white">${state.selectedHand}</p></div>
+                            <div class="text-right"><p class="text-xs text-slate-400 mb-1">所处位置</p><p class="text-lg font-bold text-slate-300">${state.position.split(' ')[0]}</p></div>
+                        </div>
+                        <div class="p-5 rounded-xl border border-slate-600 bg-slate-900/50 mb-4">
+                            <div class="flex items-center gap-3 mb-3">${advice.icon}<h4 class="text-xl font-bold ${advice.color}">${advice.action}</h4></div>
+                            <p class="text-sm text-slate-300 leading-relaxed">${advice.desc}</p>
+                        </div>
+                        <button onclick="saveHistory()" class="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold shadow-lg"><i class="fa-solid fa-floppy-disk mr-2"></i>记录此手牌至复盘库</button>
+                    `;
+                }
             } else {
-                btnRaise.className = "flex-1 py-2 px-3 rounded-lg text-sm border bg-blue-600/20 border-blue-500 text-blue-400";
-                btnRFI.className = "flex-1 py-2 px-3 rounded-lg text-sm border bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700";
+                ['hero', 'villain'].forEach(val => document.getElementById(`btn-pf-agg-${val}`).className = `flex-1 py-2 rounded-lg text-sm border transition-colors ${state.pfAggressor === val ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'}`);
+                ['ip', 'oop'].forEach(val => document.getElementById(`btn-pf-pos-${val}`).className = `flex-1 py-2 rounded-lg text-sm border transition-colors ${state.pfPosition === val ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'}`);
+                ['dry', 'dynamic', 'wet'].forEach(val => document.getElementById(`btn-pf-tex-${val}`).className = `py-2 px-1 rounded-lg text-xs md:text-sm border transition-colors flex flex-col items-center ${state.pfTexture === val ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'}`);
+                ['nuts', 'topPair', 'marginal', 'strongDraw', 'air'].forEach(val => document.getElementById(`btn-pf-str-${val}`).className = `py-2 px-1 rounded-lg text-sm border transition-colors ${state.pfStrength === val ? 'bg-blue-600/20 border-blue-500 text-blue-400' : 'bg-slate-800 border-slate-700 text-slate-400 hover:bg-slate-700'}`);
+
+                const advice = getPostFlopAdvice(state.pfAggressor, state.pfPosition, state.pfTexture, state.pfStrength);
+                document.getElementById('postflop-advice-panel').innerHTML = `
+                    <h3 class="text-xl font-bold text-white border-b border-slate-700 pb-3 mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-microchip text-blue-400"></i> GTO 翻牌后分析
+                    </h3>
+                    <div class="space-y-4">
+                        <div class="flex flex-wrap gap-2 mb-4">
+                            <span class="px-2 py-1 bg-slate-900 border border-slate-700 rounded text-xs text-slate-300">${labels[state.pfAggressor]}</span>
+                            <span class="px-2 py-1 bg-slate-900 border border-slate-700 rounded text-xs text-slate-300">${labels[state.pfPosition]}</span>
+                            <span class="px-2 py-1 bg-slate-900 border border-slate-700 rounded text-xs text-slate-300">${labels[state.pfTexture]}</span>
+                            <span class="px-2 py-1 bg-slate-900 border border-slate-700 rounded text-xs text-slate-300">${labels[state.pfStrength]}</span>
+                        </div>
+                        <div class="p-5 rounded-xl border border-slate-600 bg-slate-900/50">
+                            <div class="flex items-center gap-3 mb-3"><span class="${advice.color} text-2xl"><i class="${advice.icon}"></i></span><h4 class="text-xl font-bold ${advice.color}">${advice.action}</h4></div>
+                            <p class="text-sm text-slate-300 leading-relaxed">${advice.desc}</p>
+                        </div>
+                        <button onclick="saveHistory()" class="w-full mt-4 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-bold shadow-lg transition-colors"><i class="fa-solid fa-floppy-disk mr-2"></i>保存翻牌后分析至复盘库</button>
+                    </div>
+                `;
             }
-            renderGrid();
-            renderAdvice();
+
+            renderHistory();
         }
 
-        function saveToHistory() {
-            if (!state.selectedHand) return;
-            const advice = getAdvice(state.selectedHand);
-            const record = {
-                id: Date.now(),
-                time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
-                tableSize: state.tableSize,
-                actionScenario: state.actionScenario,
-                position: state.position.split(' ')[0],
-                hand: state.selectedHand,
-                advice: advice.action,
-                note: ''
-            };
-            state.history.unshift(record); // 加到最前面
-            saveHistoryToLocal();
+        // --- 历史记录函数 ---
+        function saveHistory() {
+            let record = { id: Date.now(), time: new Date().toLocaleTimeString('zh-CN', { hour12: false }), note: '' };
+            if (state.currentTab === 'preflop') {
+                if (!state.selectedHand) return;
+                const advice = getPreFlopAdvice(state.selectedHand, state.tableSize, state.position, state.actionScenario);
+                record.type = '翻牌前'; record.typeColor = 'bg-indigo-900 text-indigo-300';
+                record.scenario = `${state.tableSize} | ${state.actionScenario}`;
+                record.stateDesc = `${state.position.split(' ')[0]} 持 ${state.selectedHand}`;
+                record.advice = advice.action;
+            } else {
+                const advice = getPostFlopAdvice(state.pfAggressor, state.pfPosition, state.pfTexture, state.pfStrength);
+                record.type = '翻牌后'; record.typeColor = 'bg-emerald-900 text-emerald-300';
+                record.scenario = `${labels[state.pfAggressor]} | ${labels[state.pfPosition]}`;
+                record.stateDesc = `${labels[state.pfTexture]} 持 ${labels[state.pfStrength]}`;
+                record.advice = advice.action;
+            }
+            state.history.unshift(record);
+            localStorage.setItem('gtoPokerHistory', JSON.stringify(state.history));
             renderHistory();
         }
 
         function updateHistoryNote(id, note) {
-            const record = state.history.find(r => r.id === id);
-            if (record) {
-                record.note = note;
-                saveHistoryToLocal();
-            }
+            const r = state.history.find(x => x.id === id);
+            if (r) { r.note = note; localStorage.setItem('gtoPokerHistory', JSON.stringify(state.history)); }
         }
 
         function deleteHistory(id) {
             state.history = state.history.filter(r => r.id !== id);
-            saveHistoryToLocal();
-            renderHistory();
-        }
-
-        function saveHistoryToLocal() {
             localStorage.setItem('gtoPokerHistory', JSON.stringify(state.history));
-        }
-
-        function renderAll() {
-            renderTableSize();
-            renderPositions();
-            renderGrid();
-            renderAdvice();
             renderHistory();
         }
 
-        // --- 初始化应用 ---
-        window.onload = () => {
-            renderAll();
-        };
+        function renderHistory() {
+            const section = document.getElementById('history-section');
+            if (state.currentTab === 'training') return; // 训练营模式不渲染历史记录
+            
+            if (state.history.length === 0) { section.classList.add('hidden'); return; }
+            section.classList.remove('hidden');
+            document.getElementById('history-count').innerText = `共 ${state.history.length} 条记录`;
+            
+            document.getElementById('history-table-body').innerHTML = state.history.map(r => `
+                <tr class="border-b border-slate-700/50 hover:bg-slate-700/30">
+                    <td class="px-4 py-3"><span class="px-2 py-1 rounded text-xs font-bold border border-slate-600 ${r.typeColor}">${r.type}</span></td>
+                    <td class="px-4 py-3 text-slate-400 text-xs">${r.time}</td>
+                    <td class="px-4 py-3 text-xs"><span class="bg-slate-800 px-2 py-1 rounded">${r.scenario}</span></td>
+                    <td class="px-4 py-3 font-bold text-slate-200">${r.stateDesc}</td>
+                    <td class="px-4 py-3"><span class="${r.advice.includes('下注') || r.advice.includes('加注') ? 'text-red-400' : 'text-slate-300'}">${r.advice}</span></td>
+                    <td class="px-4 py-3">
+                        <div class="flex items-center gap-2 bg-slate-900/80 border border-slate-700 rounded px-2 py-1.5 focus-within:border-blue-500 transition-all">
+                            <input type="text" value="${r.note}" oninput="updateHistoryNote(${r.id}, this.value)" placeholder="输入笔记..." class="bg-transparent border-none outline-none w-full text-xs text-slate-200">
+                        </div>
+                    </td>
+                    <td class="px-4 py-3 text-right">
+                        <button onclick="deleteHistory(${r.id})" class="text-slate-500 hover:text-red-400"><i class="fa-solid fa-trash"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        window.onload = () => { renderAll(); };
     </script>
 </body>
 </html>
